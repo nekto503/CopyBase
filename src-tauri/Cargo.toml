@@ -1,0 +1,40 @@
+[package]
+name = "copybase"
+version = "1.0.0"
+description = "CopyBase — локальный менеджер истории буфера обмена"
+authors = ["nekto503"]
+edition = "2021"
+rust-version = "1.77.2"
+
+[lib]
+name = "copybase_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "protocol-asset", "image-png"] }
+tauri-plugin-shell = "2"
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.32", features = ["bundled", "backup"] }
+chrono = "0.4"
+image = { version = "0.25", features = ["png", "jpeg", "bmp", "ico"] }
+uuid = { version = "1", features = ["v4"] }
+dirs = "5"
+rfd = { version = "0.15", default-features = false, features = ["common-controls-v6"] }
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"
+
+[target.'cfg(windows)'.build-dependencies]
+winres = "0.1"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
+panic = "abort"
