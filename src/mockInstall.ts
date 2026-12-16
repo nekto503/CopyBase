@@ -141,10 +141,10 @@ function respond(cmd: string, args: Record<string, unknown> | undefined): unknow
     case "change_storage_dir": {
       // Mirrors the real command: the UI picks the folder first, the chosen
       // path arrives as an argument (no second dialog inside the command).
-      return a.newDir as string ?? "D:\\Bufer";
+      return a.newDir as string ?? "D:\\CopyBase";
     }
     case "pick_folder":
-      return "D:\\Bufer";
+      return "D:\\CopyBase";
     case "get_group_entries_map": {
       // Group→entry-id map in one shot (mock mirrors the real command).
       const map: Array<[number, number[]]> = [];
@@ -166,7 +166,7 @@ function respond(cmd: string, args: Record<string, unknown> | undefined): unknow
       };
     }
     case "get_storage_info":
-      return { dir: "C:\\Users\\User\\AppData\\Local\\Bufer", db_size: 245760, total_size: 409600 };
+      return { dir: "C:\\Users\\User\\AppData\\Local\\CopyBase", db_size: 245760, total_size: 409600 };
     case "get_foreground_app":
       return null;
     case "is_monitoring_active":
@@ -184,7 +184,7 @@ function respond(cmd: string, args: Record<string, unknown> | undefined): unknow
       emit("entries-changed", null);
       return 2;
     case "export_history":
-      return "C:\\Users\\User\\Desktop\\bufer-export.json";
+      return "C:\\Users\\User\\Desktop\\copybase-export.json";
     case "import_history":
       return 0;
     case "get_app_version":

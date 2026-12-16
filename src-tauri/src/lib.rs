@@ -861,7 +861,7 @@ fn get_app_version() -> String {
 async fn pick_save_path() -> Result<Option<String>, String> {
     async_io::spawn_blocking(|| {
         let picked = rfd::FileDialog::new()
-            .set_file_name("bufer-export.json")
+            .set_file_name("copybase-export.json")
             .add_filter("JSON", &["json"])
             .save_file();
         Ok(picked.map(|p| p.to_string_lossy().to_string()))
@@ -891,12 +891,12 @@ fn set_autostart(_app: &AppHandle, enable: bool) -> Result<(), String> {
         let key = hkcu.open_subkey_with_flags(path, KEY_SET_VALUE).map_err(|e| e.to_string())?;
         if enable {
             key.set_value(
-                "Буфер",
+                "CopyBase",
                 &format!("\"{}\" /tray", exe.to_string_lossy()),
             )
             .map_err(|e| e.to_string())?;
         } else {
-            let _ = key.delete_value("Буфер");
+            let _ = key.delete_value("CopyBase");
         }
         Ok(())
     }
@@ -925,10 +925,10 @@ pub fn run() {
         .setup(|app| {
             // Storage location resolution order (what makes the D: choice
             // stick across restarts):
-            //   1. marker file %LOCALAPPDATA%\Bufer\storage-dir.txt (written
+            //   1. marker file %LOCALAPPDATA%\CopyBase\storage-dir.txt (written
             //      by change_storage_dir — the most recent explicit choice);
             //   2. 'storage_dir' row in the default-location DB (legacy path);
-            //   3. %LOCALAPPDATA%\Bufer fallback.
+            //   3. %LOCALAPPDATA%\CopyBase fallback.
             let default = default_dir();
             let marker: Option<String> = fs::read_to_string(default.join("storage-dir.txt"))
                 .ok()

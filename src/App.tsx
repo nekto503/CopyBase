@@ -202,6 +202,10 @@ export function App() {
         e.preventDefault();
       }
       if (e.key === "Delete") {
+        // Never hijack Delete while the user is typing in a field: otherwise
+        // editing the search box / a modal input would trigger deletion.
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
         if (multiMode && multiSelected.size > 0) {
           e.preventDefault();
           const ids = Array.from(multiSelected);
