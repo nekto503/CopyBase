@@ -60,7 +60,7 @@ export interface TileProps {
   onToggleMulti?: (id: number) => void;
   onOpen: (id: number) => void;
   onCopy: (id: number) => void;
-  onStar: (id: number) => void;
+  onStar: (id: number, favorite: boolean) => void;
   onDelete: (id: number) => void;
 }
 
@@ -143,7 +143,7 @@ function TileInner({ entry, mode, selected, multiMode, isMultiSelected, onToggle
               data-no-open
               onClick={(ev) => {
                 ev.stopPropagation();
-                onStar(entry.id);
+                onStar(entry.id, entry.favorite);
               }}
             >
               <Star size={15} fill={entry.favorite ? "currentColor" : "none"} />

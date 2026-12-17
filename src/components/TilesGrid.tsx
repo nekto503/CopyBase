@@ -36,7 +36,7 @@ interface Props {
   onToggleMulti?: (id: number) => void;
   onOpen: (id: number) => void;
   onCopy: (id: number) => void;
-  onStar: (id: number) => void;
+  onStar: (id: number, favorite: boolean) => void;
   onDelete: (id: number) => void;
 }
 

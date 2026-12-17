@@ -1,17 +1,52 @@
-// Custom window titlebar in the app's theme: drag region + Windows buttons.
+// Custom window titlebar matching the Compact/Win11 style from the design
+// reference: thin, light, outlined window-control glyphs with noticeable
+// gaps, no permanent backgrounds (hover only), close button red on hover.
 // Native decorations are disabled in tauri.conf.json (decorations: false).
-// Close hides to tray (monitoring continues); real exit lives in the tray menu.
-// Maximize state via window events (no 600ms polling — polling on the webview
-// thread kept the IPC busy and contributed to UI stalls).
-//
-// Note: the maximized/restore glyph uses Copy+rotate only in the old build.
-// CopyBase uses the standard Square / DoubleSquare combo from lucide.
 
 import { useEffect, useState } from "react";
-import { Minus, Square, Copy, X } from "lucide-react";
 
 async function currentWin() {
   return (await import("@tauri-apps/api/window")).getCurrentWindow();
+}
+
+function MinimizeGlyph() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+      <rect x="1.2" y="5.9" width="9.6" height="1.1" rx="0.55" fill="currentColor" />
+    </svg>
+  );
+}
+
+function RestoreGlyph() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+      {/* Back (outlined) frame — offset left-down */}
+      <rect x="1.4" y="3.4" width="7.2" height="7.2" rx="1.4" fill="none" stroke="currentColor" strokeWidth="1.1" opacity="0.5" />
+      {/* Front (filled outline) frame */}
+      <rect x="5.2" y="1.2" width="7.2" height="7.2" rx="1.4" fill="none" stroke="currentColor" strokeWidth="1.1" />
+    </svg>
+  );
+}
+
+function MaximizeGlyph() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+      <rect x="1.5" y="1.5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.1" />
+    </svg>
+  );
+}
+
+function CloseGlyph() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+      <path
+        d="M2.6 2.6 L9.4 9.4 M9.4 2.6 L2.6 9.4"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
 }
 
 export function TitleBar({ version }: { version?: string }) {
@@ -60,31 +95,26 @@ export function TitleBar({ version }: { version?: string }) {
   return (
     <div className="titlebar">
       <div className="titlebar-title">
-        <Copy size={13} />
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+          <rect x="1.2" y="1.2" width="11.6" height="11.6" rx="2.8" fill="none" stroke="currentColor" strokeWidth="1.2" />
+          <path d="M4 7 h6 M7 4 v6" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+        </svg>
         CopyBase{version ? ` · ${version}` : ""}
       </div>
       <div className="titlebar-drag" />
       <div className="titlebar-btns">
         <button className="tb-btn" title="Свернуть" onClick={() => run((w) => w.minimize())}>
-          <Minus size={15} />
+          <MinimizeGlyph />
         </button>
         <button
           className="tb-btn"
           title={maximized ? "Восстановить" : "Развернуть"}
           onClick={() => run((w) => w.toggleMaximize())}
         >
-          {maximized ? (
-            /* Standard "restore" glyph: two overlapping squares. */
-            <span className="tb-restore">
-              <Square size={13} />
-              <Square size={13} className="tb-restore-back" />
-            </span>
-          ) : (
-            <Square size={13} />
-          )}
+          {maximized ? <RestoreGlyph /> : <MaximizeGlyph />}
         </button>
         <button className="tb-btn close" title="Свернуть в трей" onClick={() => run((w) => w.hide())}>
-          <X size={16} />
+          <CloseGlyph />
         </button>
       </div>
     </div>

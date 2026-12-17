@@ -86,6 +86,7 @@ export const api = {
 
   getSettings: () => invoke('get_settings') as Promise<AppSettings>,
   setSetting: (key: string, value: string) => invoke('set_setting', { key, value }) as Promise<void>,
+  setHotkey: (combo: string) => invoke('set_hotkey', { combo }) as Promise<string>,
   changeStorageDir: (newDir: string) => invoke('change_storage_dir', { newDir }) as Promise<string>,
   pickFolder: () => invoke('pick_folder') as Promise<string | null>,
 

@@ -10,7 +10,7 @@ import { formatTime, formatBytes, kindLabel } from "../lib";
 interface Props {
   entry: Entry | null;
   onCopy: (id: number) => void;
-  onStar: (id: number) => void;
+  onStar: (id: number, favorite: boolean) => void;
   onDelete: (id: number) => void;
   onEdit: (entry: Entry) => void;
   onClose: () => void;
@@ -88,7 +88,7 @@ export function PreviewPanel({ entry, onCopy, onStar, onDelete, onEdit, onClose,
               </button>
               <button
                 className="btn ghost"
-                onClick={() => onStar(entry.id)}
+                onClick={() => onStar(entry.id, entry.favorite)}
                 title="В избранное"
               >
                 <Star size={15} fill={entry.favorite ? "currentColor" : "none"} />

@@ -138,6 +138,12 @@ function respond(cmd: string, args: Record<string, unknown> | undefined): unknow
     case "set_setting":
       settings[a.key as string] = a.value as string;
       return null;
+    case "set_hotkey": {
+      const combo = (a.combo as string) || "";
+      settings.hotkey_show = combo;
+      emit("toast", `Горячая клавиша: ${combo}`);
+      return combo;
+    }
     case "change_storage_dir": {
       // Mirrors the real command: the UI picks the folder first, the chosen
       // path arrives as an argument (no second dialog inside the command).

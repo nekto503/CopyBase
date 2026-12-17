@@ -250,15 +250,14 @@ export function App() {
   );
 
   const doStar = useCallback(
-    async (id: number) => {
-      const e = entries.find((x) => x.id === id);
-      const next = !e?.favorite;
+    async (id: number, favorite: boolean) => {
+      const next = !favorite;
       await api.setFavorite(id, next).catch(() => {});
       setEntries((xs) => xs.map((x) => (x.id === id ? { ...x, favorite: next } : x)));
       refreshStats();
       toast(next ? "Добавлено в избранное" : "Удалено из избранного", "ok");
     },
-    [entries, refreshStats, toast]
+    [refreshStats, toast]
   );
 
   const doDelete = useCallback(
@@ -274,52 +273,56 @@ export function App() {
     [refreshGroupsData, refreshStats, toast]
   );
 
-  const askDelete = (ids: number[]) => {
-    if (ids.length === 0) {
-      toast("Сначала выберите записи", "warn");
-      return;
-    }
-    setConfirm({
-      title: "Удалить записи?",
-      text:
-        ids.length === 1
-          ? "Запись будет удалена безвозвратно."
-          : `Будет удалено записей: ${ids.length}. Действие необратимо.`,
-      label: "Удалить",
-      action: () => void doDelete(ids),
-    });
-  };
+  const askDelete = useCallback(
+    (ids: number[]) => {
+      if (ids.length === 0) {
+        toast("Сначала выберите записи", "warn");
+        return;
+      }
+      setConfirm({
+        title: "Удалить записи?",
+        text:
+          ids.length === 1
+            ? "Запись будет удалена безвозвратно."
+            : `Будет удалено записей: ${ids.length}. Действие необратимо.`,
+        label: "Удалить",
+        action: () => void doDelete(ids),
+      });
+    },
+    [doDelete, toast]
+  );
 
-  const openEntry = (id: number) => {
-    setSelectedId(id);
-    changePreview(true);
-    const e = entries.find((x) => x.id === id);
-    if (e && !e.favorite && page === "favorites") {
-      // still allow preview from group listing
-    }
-  };
+  const deleteOne = useCallback((id: number) => askDelete([id]), [askDelete]);
+
+  const openEntry = useCallback(
+    (id: number) => {
+      setSelectedId(id);
+      changePreview(true);
+    },
+    []
+  );
 
   // --- multi-select (mass operations) ---
-  const enterMulti = () => {
+  const enterMulti = useCallback(() => {
     setMultiMode(true);
     setMultiSelected(new Set());
-  };
-  const exitMulti = () => {
+  }, []);
+  const exitMulti = useCallback(() => {
     setMultiMode(false);
     setMultiSelected(new Set());
     setSelectedId(null);
-  };
-  const toggleMulti = (id: number) => {
+  }, []);
+  const toggleMulti = useCallback((id: number) => {
     setMultiSelected((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
-  };
+  }, []);
   const multiCount = multiSelected.size;
 
-  const multiDelete = () => {
+  const multiDelete = useCallback(() => {
     const ids = Array.from(multiSelected);
     if (ids.length === 0) {
       toast("Сначала выберите записи", "warn");
@@ -332,8 +335,9 @@ export function App() {
       action: () => void doDelete(ids),
     });
     exitMulti();
-  };
-  const multiStar = async () => {
+  }, [multiSelected, toast, doDelete, exitMulti]);
+
+  const multiStar = useCallback(async () => {
     const ids = Array.from(multiSelected);
     if (ids.length === 0) return;
     const anyNonFav = entries.some((e) => ids.includes(e.id) && !e.favorite);
@@ -345,7 +349,7 @@ export function App() {
     refreshStats();
     toast(target ? `В избранное: ${ids.length}` : `Из избранного: ${ids.length}`, "ok");
     exitMulti();
-  };
+  }, [multiSelected, entries, refreshStats, toast, exitMulti]);
 
   const selectedEntry = useMemo(
     () => entries.find((e) => e.id === selectedId) ?? null,
@@ -399,39 +403,45 @@ export function App() {
   const favoritesList = useMemo(() => entries.filter((e) => e.favorite), [entries]);
 
   // --- tiles context menu ---
-  const tileCtx = (e: Entry, x: number, y: number) => {
-    setCtxMenu({
-      x,
-      y,
-      items: [
-        { label: "Копировать", onClick: () => void doCopy(e.id) },
-        { label: e.favorite ? "Убрать из избранного" : "В избранное", onClick: () => void doStar(e.id) },
-        { label: "Редактировать", onClick: () => setEditingEntry(e) },
-        {
-          label: "Копировать в группу…",
-          onClick: () => {
-            if (groups.length === 0) {
-              toast("Сначала создайте группу во вкладке «Избранное»", "warn");
-              return;
-            }
-            setCtxMenu({
-              x,
-              y,
-              items: groups.map((g) => ({
-                label: `→ ${g.name}`,
-                onClick: async () => {
-                  await api.assignToGroup(e.id, g.id).catch(() => {});
-                  refreshGroupsData();
-                  toast(`Добавлено в группу «${g.name}»`, "ok");
-                },
-              })),
-            });
+  const tileCtx = useCallback(
+    (e: Entry, x: number, y: number) => {
+      setCtxMenu({
+        x,
+        y,
+        items: [
+          { label: "Копировать", onClick: () => void doCopy(e.id) },
+          {
+            label: e.favorite ? "Убрать из избранного" : "В избранное",
+            onClick: () => void doStar(e.id, e.favorite),
           },
-        },
-        { label: "Удалить", danger: true, onClick: () => askDelete([e.id]) },
-      ],
-    });
-  };
+          { label: "Редактировать", onClick: () => setEditingEntry(e) },
+          {
+            label: "Копировать в группу…",
+            onClick: () => {
+              if (groups.length === 0) {
+                toast("Сначала создайте группу во вкладке «Избранное»", "warn");
+                return;
+              }
+              setCtxMenu({
+                x,
+                y,
+                items: groups.map((g) => ({
+                  label: `→ ${g.name}`,
+                  onClick: async () => {
+                    await api.assignToGroup(e.id, g.id).catch(() => {});
+                    refreshGroupsData();
+                    toast(`Добавлено в группу «${g.name}»`, "ok");
+                  },
+                })),
+              });
+            },
+          },
+          { label: "Удалить", danger: true, onClick: () => askDelete([e.id]) },
+        ],
+      });
+    },
+    [doCopy, doStar, groups, refreshGroupsData, toast, askDelete]
+  );
 
   // --- render ---
   const showGrid = page === "home";
@@ -536,9 +546,9 @@ export function App() {
                 multiSelected={multiSelected}
                 onToggleMulti={toggleMulti}
                 onOpen={openEntry}
-                onCopy={(id) => void doCopy(id)}
-                onStar={(id) => void doStar(id)}
-                onDelete={(id) => askDelete([id])}
+                onCopy={doCopy}
+                onStar={doStar}
+                onDelete={deleteOne}
               />
             )}
           </div>
@@ -576,9 +586,9 @@ export function App() {
               });
             }}
             onOpen={openEntry}
-            onCopy={(id) => void doCopy(id)}
-            onStar={(id) => void doStar(id)}
-            onDelete={(id) => askDelete([id])}
+            onCopy={doCopy}
+            onStar={doStar}
+            onDelete={deleteOne}
           />
         )}
 
@@ -595,15 +605,27 @@ export function App() {
               if (key === "monitoring") setMonitoring(value === "1");
               api.getSettings().then(setSettings).catch(() => {});
             }}
-            onChangeStorage={async () => {
-              const picked = await api.pickFolder().catch(() => null);
-              if (!picked) return;
+            onChangeStorage={async (dir) => {
+              const trimmed = dir.trim();
+              if (!trimmed) return false;
               try {
-                await api.changeStorageDir(picked);
+                await api.changeStorageDir(trimmed);
                 toast("Хранилище перенесено", "ok");
                 refreshAll();
+                return true;
               } catch (e) {
                 toast(`Ошибка переноса: ${e}`, "err");
+                return false;
+              }
+            }}
+            onSetHotkey={async (combo) => {
+              try {
+                const normalized = await api.setHotkey(combo);
+                toast(`Горячая клавиша: ${normalized}`, "ok");
+                return normalized;
+              } catch (e) {
+                toast(String(e), "err");
+                return combo;
               }
             }}
             onClearHistory={() =>
@@ -644,9 +666,9 @@ export function App() {
 
         <PreviewPanel
           entry={selectedEntry}
-          onCopy={(id) => void doCopy(id)}
-          onStar={(id) => void doStar(id)}
-          onDelete={(id) => askDelete([id])}
+          onCopy={doCopy}
+          onStar={doStar}
+          onDelete={deleteOne}
           onEdit={(e) => setEditingEntry(e)}
           onExcludeSource={(exe) => void excludeSource(exe)}
           onClose={() => {
@@ -661,7 +683,7 @@ export function App() {
         <button
           className={`abtn star ${selectedEntry?.favorite ? "on" : ""}`}
           onClick={() => {
-            if (selectedId != null) void doStar(selectedId);
+            if (selectedId != null) void doStar(selectedId, selectedEntry?.favorite ?? false);
             else changePage("favorites");
           }}
           title={selectedId != null ? "В избранное" : "Открыть избранное"}

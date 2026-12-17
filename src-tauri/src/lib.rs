@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
+use tauri::{AppHandle, Emitter, Listener, Manager, RunEvent, WindowEvent};
 
 use crate::store::{current_storage_dir, default_dir, Db, Storage, MONITOR_PAUSED};
 
@@ -54,6 +54,8 @@ mod async_io {
 
 mod classify;
 mod store;
+#[cfg(windows)]
+mod hotkey;
 #[cfg(windows)]
 mod win_clipboard;
 
@@ -591,6 +593,28 @@ async fn set_setting(app: AppHandle, db: tauri::State<'_, AppState>, key: String
     Ok(())
 }
 
+/// Set the global "show window" hotkey. Persists to settings and re-registers
+/// the OS-level hotkey immediately (no restart needed).
+#[tauri::command]
+async fn set_hotkey(app: AppHandle, db: tauri::State<'_, AppState>, combo: String) -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let normalized = crate::hotkey::validate(&combo)
+            .ok_or_else(|| "Неверная комбинация. Нужен модификатор (Ctrl/Alt/Shift/Win) и клавиша, например Ctrl+Shift+B".to_string())?;
+        let db_clone = db.db.clone();
+        let norm2 = normalized.clone();
+        async_io::with_db_handle(&db_clone, move |db| db.set_setting("hotkey_show", &norm2)).await?;
+        crate::hotkey::reregister(Some(normalized.clone()));
+        let _ = app.emit("toast", format!("Горячая клавиша: {normalized}"));
+        Ok(normalized)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, db, combo);
+        Ok("unavailable".into())
+    }
+}
+
 /// Change the storage directory: migrate DB + images in the background while
 /// the UI stays interactive, then reopen and persist the path so the choice
 /// survives restarts.
@@ -973,6 +997,25 @@ pub fn run() {
             start_clipboard_monitor(app.handle().clone());
             build_tray(app.handle())?;
 
+            // Global hotkey ("show window", like Win+V) — start from settings.
+            #[cfg(windows)]
+            {
+                let state = app.state::<AppState>();
+                let hotkey = state
+                    .db
+                    .get_settings()
+                    .ok()
+                    .and_then(|s| s.hotkey_show)
+                    .filter(|s| !s.trim().is_empty());
+                let handle = app.handle().clone();
+                if let Some(win) = app.get_webview_window("main") {
+                    let _ = win.listen("show-main", move |_| {
+                        show_main(&handle);
+                    });
+                }
+                crate::hotkey::start(app.handle().clone(), hotkey);
+            }
+
             // Hide the window at start if launched with /tray (autostart).
             let args: Vec<String> = std::env::args().collect();
             if args.iter().any(|a| a == "/tray" || a == "--tray") {
@@ -1025,6 +1068,7 @@ pub fn run() {
             assign_to_group,
             get_settings,
             set_setting,
+            set_hotkey,
             change_storage_dir,
             pick_folder,
             get_stats,

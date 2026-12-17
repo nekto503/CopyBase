@@ -1,9 +1,10 @@
-// Settings page: history limit, storage path, autostart, privacy, maintenance.
+// Settings page: history limit, storage path, hotkey, autostart, privacy, maintenance.
 
 import { useEffect, useState } from "react";
-import { FolderOpen, Download, Upload, Trash2, HardDrive, ShieldCheck, Power } from "lucide-react";
+import { FolderOpen, Download, Upload, Trash2, HardDrive, ShieldCheck, Keyboard } from "lucide-react";
 
 import type { AppSettings } from "../api";
+import { api } from "../api";
 import { Switch } from "./ui";
 import { formatBytes } from "../lib";
 
@@ -11,7 +12,8 @@ interface Props {
   settings: AppSettings | null;
   storageInfo: { dir: string; db_size: number; total_size: number } | null;
   onSetSetting: (key: string, value: string) => void;
-  onChangeStorage: () => void;
+  onChangeStorage: (dir: string) => Promise<boolean>;
+  onSetHotkey: (combo: string) => Promise<string>;
   onClearHistory: () => void;
   onClearFavorites: () => void;
   onExport: () => void;
@@ -23,12 +25,52 @@ const LIMITS = [10, 50, 100, 200, 500, 1000];
 export function SettingsPage(props: Props) {
   const { settings, storageInfo } = props;
   const [customLimit, setCustomLimit] = useState("");
+  const [storagePath, setStoragePath] = useState("");
+  const [storageBusy, setStorageBusy] = useState(false);
+  const [hotkey, setHotkey] = useState("");
+  const [hotkeyBusy, setHotkeyBusy] = useState(false);
 
   useEffect(() => {
     if (settings && !LIMITS.includes(settings.history_limit)) {
       setCustomLimit(String(settings.history_limit));
     }
-  }, [settings]);
+    if (storageInfo?.dir && storagePath !== storageInfo.dir) {
+      setStoragePath(storageInfo.dir);
+    }
+    if (settings?.hotkey_show && hotkey !== settings.hotkey_show) {
+      setHotkey(settings.hotkey_show);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings, storageInfo]);
+
+  const moveStorage = async () => {
+    const dir = storagePath.trim();
+    if (!dir) return;
+    setStorageBusy(true);
+    try {
+      const ok = await props.onChangeStorage(dir);
+      if (!ok) return;
+    } finally {
+      setStorageBusy(false);
+    }
+  };
+
+  const browseStorage = async () => {
+    const picked = await api.pickFolder().catch(() => null);
+    if (picked) setStoragePath(picked);
+  };
+
+  const applyHotkey = async () => {
+    const combo = hotkey.trim();
+    if (!combo) return;
+    setHotkeyBusy(true);
+    try {
+      const normalized = await props.onSetHotkey(combo);
+      setHotkey(normalized);
+    } finally {
+      setHotkeyBusy(false);
+    }
+  };
 
   if (!settings) {
     return (
@@ -115,17 +157,76 @@ export function SettingsPage(props: Props) {
           <div className="set-info">
             <div className="set-name">Папка данных</div>
             <div className="set-desc">
-              База данных и изображения.
-              {storageInfo ? ` Занято: ${formatBytes(storageInfo.total_size)}.` : ""}
+              База данных и изображения. Можно указать любую папку на любом диске (например,
+              <b> D:\CopyBase</b>), чтобы не занимать место на системном диске C:.
+              {storageInfo ? ` Сейчас занято: ${formatBytes(storageInfo.total_size)}.` : ""}
             </div>
-            <div className="path-display" style={{ marginTop: 8 }}>
-              <HardDrive size={14} />
-              <span>{storageInfo?.dir ?? "…"}</span>
+            <div className="storage-path-row" style={{ display: "flex", gap: 8, marginTop: 10, alignItems: "center" }}>
+              <div className="path-display" style={{ flex: 1, maxWidth: "none" }}>
+                <HardDrive size={14} />
+                <input
+                  type="text"
+                  value={storagePath}
+                  placeholder="D:\CopyBase"
+                  onChange={(e) => setStoragePath(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") void moveStorage();
+                  }}
+                  style={{
+                    flex: 1,
+                    background: "none",
+                    border: "none",
+                    outline: "none",
+                    color: "var(--text-2)",
+                    font: "inherit",
+                    minWidth: 0,
+                  }}
+                />
+              </div>
+              <button className="btn sm" onClick={browseStorage} title="Выбрать папку…">
+                <FolderOpen size={14} /> Обзор
+              </button>
+              <button className="btn sm primary" onClick={() => void moveStorage()} disabled={storageBusy}>
+                {storageBusy ? "Перенос…" : "Переместить"}
+              </button>
             </div>
           </div>
-          <button className="btn" onClick={props.onChangeStorage}>
-            <FolderOpen size={14} /> Изменить…
-          </button>
+        </div>
+      </div>
+
+      {/* Горячая клавиша */}
+      <div className="set-section">
+        <div className="set-section-title">
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <Keyboard size={13} /> Горячая клавиша
+          </span>
+        </div>
+        <div className="set-row">
+          <div className="set-info">
+            <div className="set-name">Показывать окно</div>
+            <div className="set-desc">
+              Открывать CopyBase из любого приложения, как системные Windows{" "}
+              <kbd style={{ font: "inherit", color: "var(--accent-text)" }}>Win + V</kbd>. Формат:
+              модификаторы через <b>+</b> и клавиша, например{" "}
+              <span style={{ color: "var(--text-2)" }}>Ctrl+Shift+B</span>,{" "}
+              <span style={{ color: "var(--text-2)" }}>Alt+Space</span>.
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <input
+              type="text"
+              value={hotkey}
+              placeholder="Ctrl+Shift+B"
+              onChange={(e) => setHotkey(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void applyHotkey();
+              }}
+              style={{ width: 170 }}
+            />
+            <button className="btn sm primary" onClick={() => void applyHotkey()} disabled={hotkeyBusy}>
+              {hotkeyBusy ? "…" : "Применить"}
+            </button>
+          </div>
         </div>
       </div>
 
