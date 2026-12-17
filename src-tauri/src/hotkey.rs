@@ -260,14 +260,13 @@ pub fn start(app: AppHandle, combo: Option<String>) {
     std::thread::spawn(|| {
         let hwnd = unsafe { create_hotkey_window() };
         let mut registered = false;
-        let mut seen_version = 0u64;
         if hwnd != 0 {
             let cur = STATE.get().and_then(|s| *s.combo.lock().ok()?);
             if let Some((mods, vk)) = cur {
                 registered = unsafe { RegisterHotKey(hwnd, HOTKEY_ID, mods, vk as u32) } != 0;
             }
         }
-        seen_version = VERSION.load(Ordering::SeqCst);
+        let mut seen_version = VERSION.load(Ordering::SeqCst);
         let mut msg = Msg {
             hwnd: 0,
             message: 0,
