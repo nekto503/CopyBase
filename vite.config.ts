@@ -8,6 +8,11 @@ export default defineConfig({
   server: {
     port: 1420,
     strictPort: true,
+    watch: {
+      // Rust-сборка пишет в src-tauri/target, и Windows блокирует exe во время компиляции.
+      // Исключаем её из наблюдателя Vite, чтобы не ловить EBUSY.
+      ignored: ["**/src-tauri/**"],
+    },
   },
   build: {
     target: "chrome110",
