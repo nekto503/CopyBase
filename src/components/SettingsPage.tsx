@@ -1,16 +1,21 @@
-// Settings page: history limit, storage path, hotkey, autostart, privacy, maintenance.
+// Settings page: history limit, storage path, hotkey, autostart, privacy,
+// maintenance + "Внешний вид" as an embedded tab.
 
 import { useEffect, useState } from "react";
-import { FolderOpen, Download, Upload, Trash2, HardDrive, ShieldCheck, Keyboard } from "lucide-react";
+import { FolderOpen, Download, Upload, Trash2, HardDrive, ShieldCheck, Keyboard, Palette } from "lucide-react";
 
 import type { AppSettings } from "../api";
 import { api } from "../api";
 import { Switch } from "./ui";
 import { formatBytes } from "../lib";
+import { AppearancePage } from "./AppearancePage";
+import type { Appearance } from "../theme";
 
 interface Props {
   settings: AppSettings | null;
   storageInfo: { dir: string; db_size: number; total_size: number } | null;
+  appearance: Appearance;
+  onAppearanceChange: (patch: Partial<Appearance>) => void;
   onSetSetting: (key: string, value: string) => void;
   onChangeStorage: (dir: string) => Promise<boolean>;
   onSetHotkey: (combo: string) => Promise<string>;
@@ -20,10 +25,13 @@ interface Props {
   onImport: () => void;
 }
 
+type SettingsTab = "main" | "appearance";
+
 const LIMITS = [10, 50, 100, 200, 500, 1000];
 
 export function SettingsPage(props: Props) {
   const { settings, storageInfo } = props;
+  const [tab, setTab] = useState<SettingsTab>("main");
   const [customLimit, setCustomLimit] = useState("");
   const [storagePath, setStoragePath] = useState("");
   const [storageBusy, setStorageBusy] = useState(false);
@@ -87,6 +95,28 @@ export function SettingsPage(props: Props) {
         <span className="content-sub">все данные хранятся локально</span>
       </div>
 
+      {/* Settings tabs: Основные / Внешний вид */}
+      <div className="settings-tabs" role="tablist">
+        <button
+          role="tab"
+          aria-selected={tab === "main"}
+          className={tab === "main" ? "on" : ""}
+          onClick={() => setTab("main")}
+        >
+          Основные
+        </button>
+        <button
+          role="tab"
+          aria-selected={tab === "appearance"}
+          className={tab === "appearance" ? "on" : ""}
+          onClick={() => setTab("appearance")}
+        >
+          <Palette size={13} /> Внешний вид
+        </button>
+      </div>
+
+      {tab === "main" ? (
+        <>
       {/* История */}
       <div className="set-section">
         <div className="set-section-title">История</div>
@@ -343,6 +373,10 @@ export function SettingsPage(props: Props) {
           </button>
         </div>
       </div>
+        </>
+      ) : (
+        <AppearancePage appearance={props.appearance} onChange={props.onAppearanceChange} />
+      )}
     </div>
   );
 }

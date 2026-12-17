@@ -600,6 +600,8 @@ export function App() {
           <SettingsPage
             settings={settings}
             storageInfo={storageInfo}
+            appearance={appearance}
+            onAppearanceChange={patchAppearance}
             onSetSetting={(key, value) => {
               api.setSetting(key, value).catch(() => {});
               if (key === "monitoring") setMonitoring(value === "1");

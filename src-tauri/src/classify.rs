@@ -333,10 +333,31 @@ pub fn sensitive_reason(text: &str) -> Option<&'static str> {
         }
     }
     // Long random tokens (password managers often copy 20+ char secrets).
+    // Heuristic is deliberately strict to avoid eating normal links, keys or
+    // phrases: a token is NOT a secret when it looks like a URL, has spaces,
+    // contains Cyrillic, or is a recognizable long key (starts with a known
+    // public prefix like eyJ / sk- / ghp_ / AKIA / -----BEGIN). Most real
+    // passwords do not start with these.
     let compact = t.replace(char::is_whitespace, "");
+    let lower = compact.to_lowercase();
+    let has_cyrillic = t.chars().any(|c| ('\u{0410}'..='\u{044F}').contains(&c));
+    let is_obviously_public =
+        lower.starts_with("http://")
+        || lower.starts_with("https://")
+        || lower.starts_with("eyj") // JWT
+        || lower.starts_with("sk-") // OpenAI-style
+        || lower.starts_with("ghp_") || lower.starts_with("gho_") || lower.starts_with("github_pat_")
+        || lower.starts_with("akia")
+        || lower.starts_with("-----begin")
+        || lower.contains('/') && lower.contains('.') && !t.contains(' '); // path/URL-ish
     if compact.len() >= 20
-        && compact.chars().any(|c| c.is_ascii_uppercase() || !c.is_ascii_alphanumeric())
-        && t.split_whitespace().count() <= 2
+        && !is_obviously_public
+        && !has_cyrillic
+        && t.split_whitespace().count() <= 1
+        && compact.chars().any(|c| !c.is_ascii_alphanumeric())
+        && compact.chars().any(|c| c.is_ascii_digit())
+        && compact.chars().any(|c| c.is_ascii_uppercase())
+        && compact.chars().any(|c| c.is_ascii_lowercase())
     {
         return Some("возможно, пароль или токен");
     }

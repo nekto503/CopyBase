@@ -201,7 +201,13 @@ fn start_clipboard_monitor(app: AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         let rx = crate::win_clipboard::spawn_clipboard_listener();
-        let mut last_text: Option<String> = None;
+        // NOTE: no `last_text` suppression here. Previously the monitor kept
+        // the last seen text and silently dropped any copy equal to it —
+        // which lost REAL copies whenever the same text was copied again from
+        // another app (same email, same link, same command), even minutes
+        // later. The DB already dedupes by content and bumps the entry to the
+        // top instead of duplicating rows, so every WM_CLIPBOARDUPDATE can be
+        // processed safely.
         while let Ok(()) = rx.recv() {
             if MONITOR_PAUSED.load(Ordering::SeqCst) {
                 continue;
@@ -213,12 +219,10 @@ fn start_clipboard_monitor(app: AppHandle) {
                 .map(|s| s.db.clone());
             let Some(db) = db else { continue };
             if let Some(text) = crate::win_clipboard::read_text() {
-                if !text.trim().is_empty() && Some(&text) != last_text.as_ref() {
-                    last_text = Some(text.clone());
+                if !text.trim().is_empty() {
                     handle_text_capture(&app, &db, &text);
                 }
             } else if let Some((w, h, rgba)) = crate::win_clipboard::read_image() {
-                last_text = None;
                 handle_image_capture(&app, &db, w, h, &rgba);
             }
         }
@@ -242,6 +246,7 @@ fn handle_text_capture(app: &AppHandle, db: &Db, text: &str) {
     if let Some(reason) = crate::store::sensitive_check(text) {
         let block = match reason {
             "возможно, одноразовый код" => settings.exclude_onetime,
+            "возможно, пароль или токен" => settings.exclude_password,
             _ => settings.exclude_sensitive,
         };
         if block {
@@ -397,8 +402,28 @@ fn show_main(app: &AppHandle) {
 fn hide_to_tray(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.hide();
+        #[cfg(windows)]
+        trim_memory();
     }
     let _ = app;
+}
+
+#[cfg(windows)]
+fn trim_memory() {
+    // Ask Windows to release as many unused pages of the working set as it
+    // can (EmptyWorkingSet). The app keeps running in the tray, but its
+    // background footprint drops sharply — WebView2 pages that are not
+    // visible get trimmed to zero working-set pages and are re-faulted on
+    // the next show. Runs off the main thread so the UI never stalls.
+    std::thread::spawn(|| unsafe {
+        extern "system" {
+            fn GetCurrentProcess() -> isize;
+            fn SetProcessWorkingSetSize(hProcess: isize, dwMinimumWorkingSetSize: usize, dwMaximumWorkingSetSize: usize) -> i32;
+        }
+        let proc = GetCurrentProcess();
+        // (-1, -1) = trim the working set to its minimum.
+        std::convert::identity(SetProcessWorkingSetSize(proc, usize::MAX, usize::MAX));
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -1021,6 +1046,8 @@ pub fn run() {
             if args.iter().any(|a| a == "/tray" || a == "--tray") {
                 if let Some(win) = app.get_webview_window("main") {
                     let _ = win.hide();
+                    #[cfg(windows)]
+                    trim_memory();
                 }
             }
 
@@ -1040,6 +1067,8 @@ pub fn run() {
                             if let Some(w) = handle.get_webview_window("main") {
                                 let _ = w.hide();
                             }
+                            #[cfg(windows)]
+                            trim_memory();
                         } else {
                             api.prevent_close();
                             handle.exit(0);

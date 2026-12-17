@@ -956,6 +956,36 @@ input, textarea, select { font: inherit; color: var(--text); }
 
 /* ============ Settings ============ */
 
+.set-section:first-of-type { margin-top: 0; }
+
+.settings-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 16px;
+  background: var(--surface);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  padding: 4px;
+  width: fit-content;
+}
+
+.settings-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-size: calc(13px * var(--font-scale));
+  font-weight: 550;
+  color: var(--text-3);
+  transition: background var(--anim-fast), color var(--anim-fast);
+}
+
+.settings-tabs button:hover { color: var(--text); background: var(--surface-hover); }
+.settings-tabs button.on { background: var(--accent-soft); color: var(--accent-text); }
+.settings-tabs button.on svg { color: var(--accent); }
+
 .set-section {
   background: var(--surface);
   border: 1px solid var(--border-soft);

@@ -184,6 +184,7 @@ pub fn spawn_clipboard_listener() -> std::sync::mpsc::Receiver<()> {
 }
 
 const CF_UNICODETEXT: u32 = 13;
+const CF_TEXT: u32 = 1;
 const CF_DIB: u32 = 8;
 const GMEM_MOVEABLE: u32 = 0x0002;
 
@@ -205,43 +206,63 @@ extern "system" {
     fn GlobalFree(hMem: isize) -> isize;
 }
 
-/// Try to open the clipboard for a few ms — other apps (and our own UI)
+/// Try to open the clipboard for up to ~1 s — other apps (and our own UI)
 /// sometimes hold it briefly. Bailing out instantly on contention used to
-/// make writes fail; a short retry window fixes lost copies.
+/// make writes/captures fail and lose real copies; a wider retry window
+/// mirrors what Windows' own clipboard history does.
 unsafe fn open_clipboard_with_retry() -> bool {
-    for _ in 0..15 {
+    for _ in 0..50 {
         if OpenClipboard(0) != 0 {
             return true;
         }
-        std::thread::sleep(std::time::Duration::from_millis(10));
+        std::thread::sleep(std::time::Duration::from_millis(20));
     }
     false
 }
 
+/// Read text from the clipboard. Prefers CF_UNICODETEXT (modern UTF-16);
+/// falls back to CF_TEXT (ANSI) so copies from legacy apps, Excel cells and
+/// dialogs are not lost when the UTF-16 format is missing.
 pub fn read_text() -> Option<String> {
     unsafe {
-        if IsClipboardFormatAvailable(CF_UNICODETEXT) == 0 {
+        if IsClipboardFormatAvailable(CF_UNICODETEXT) == 0 && IsClipboardFormatAvailable(CF_TEXT) == 0 {
             return None;
         }
         if !open_clipboard_with_retry() {
             return None;
         }
-        let handle = GetClipboardData(CF_UNICODETEXT);
         let mut result = None;
-        if handle != 0 {
-            let ptr = GlobalLock(handle) as *const u16;
-            if !ptr.is_null() {
-                // Cap the scan: clipboard text is NUL-terminated, but a
-                // corrupted block would otherwise spin unbounded.
-                let mut len = 0usize;
-                let cap = 100_000_000usize; // ~200 MB of UTF-16, sanity limit
-                while len < cap && *ptr.add(len) != 0 {
-                    len += 1;
+        if IsClipboardFormatAvailable(CF_UNICODETEXT) != 0 {
+            let handle = GetClipboardData(CF_UNICODETEXT);
+            if handle != 0 {
+                let ptr = GlobalLock(handle) as *const u16;
+                if !ptr.is_null() {
+                    let mut len = 0usize;
+                    let cap = 100_000_000usize; // ~200 MB of UTF-16, sanity limit
+                    while len < cap && *ptr.add(len) != 0 {
+                        len += 1;
+                    }
+                    let slice = std::slice::from_raw_parts(ptr, len);
+                    result = Some(String::from_utf16_lossy(slice));
                 }
-                let slice = std::slice::from_raw_parts(ptr, len);
-                result = Some(String::from_utf16_lossy(slice));
+                GlobalUnlock(handle);
             }
-            GlobalUnlock(handle);
+        }
+        if result.is_none() && IsClipboardFormatAvailable(CF_TEXT) != 0 {
+            let handle = GetClipboardData(CF_TEXT);
+            if handle != 0 {
+                let ptr = GlobalLock(handle) as *const u8;
+                if !ptr.is_null() {
+                    let mut len = 0usize;
+                    let cap = 100_000_000usize;
+                    while len < cap && *ptr.add(len) != 0 {
+                        len += 1;
+                    }
+                    let slice = std::slice::from_raw_parts(ptr, len);
+                    result = Some(String::from_utf8_lossy(slice).into_owned());
+                }
+                GlobalUnlock(handle);
+            }
         }
         CloseClipboard();
         result
