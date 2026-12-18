@@ -109,8 +109,8 @@ input, textarea, select { font: inherit; color: var(--text); }
 .titlebar-btns {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding-right: 6px;
+  gap: 10px;
+  padding-right: 8px;
   -webkit-app-region: no-drag;
 }
 
@@ -125,6 +125,21 @@ input, textarea, select { font: inherit; color: var(--text); }
 }
 
 .tb-btn:hover { background: var(--surface-hover); color: var(--text); }
+
+/* Close button: invisible hit-zone extends to the window's top-right corner.
+   The extended area is clickable but never highlighted — only the visible
+   42px button itself gets the red hover background. */
+.titlebar-btns { position: relative; }
+.tb-close-ext {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 20px;
+  z-index: 0;
+}
+.tb-btn.close { position: relative; z-index: 1; }
+
 .tb-btn.close:hover { background: #d64545; color: #fff; }
 .tb-btn:active { transform: scale(0.94); }
 

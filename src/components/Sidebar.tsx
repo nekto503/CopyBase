@@ -1,8 +1,8 @@
-// Left navigation: Главная / Избранное / Статистика / Внешний вид / Настройки.
+// Left navigation: Главная / Избранное / Статистика / Настройки.
 
-import { House, Star, ChartColumn, Settings, Layers, Palette, Github } from "lucide-react";
+import { House, Star, ChartColumn, Settings, Layers, Github } from "lucide-react";
 
-export type Page = "home" | "favorites" | "stats" | "appearance" | "settings";
+export type Page = "home" | "favorites" | "stats" | "settings";
 
 interface Props {
   page: Page;
@@ -17,7 +17,6 @@ const ITEMS: Array<{ id: Page; label: string; icon: typeof House }> = [
   { id: "home", label: "Главная", icon: House },
   { id: "favorites", label: "Избранное", icon: Star },
   { id: "stats", label: "Статистика", icon: ChartColumn },
-  { id: "appearance", label: "Внешний вид", icon: Palette },
   { id: "settings", label: "Настройки", icon: Settings },
 ];
 

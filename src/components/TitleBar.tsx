@@ -109,13 +109,23 @@ export function TitleBar({ version }: { version?: string }) {
         <button
           className="tb-btn"
           title={maximized ? "Восстановить" : "Развернуть"}
-          onClick={() => run((w) => w.toggleMaximize())}
+          onClick={() =>
+            run(async (w) => {
+              await w.toggleMaximize();
+              setMaximized(await w.isMaximized());
+            })
+          }
         >
           {maximized ? <RestoreGlyph /> : <MaximizeGlyph />}
         </button>
-        <button className="tb-btn close" title="Свернуть в трей" onClick={() => run((w) => w.hide())}>
+        <button
+          className="tb-btn close"
+          title="Свернуть в трей"
+          onClick={() => run((w) => w.hide())}
+        >
           <CloseGlyph />
         </button>
+        <div className="tb-close-ext" onClick={() => run((w) => w.hide())} />
       </div>
     </div>
   );

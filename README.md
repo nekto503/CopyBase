@@ -45,7 +45,7 @@
 
 ## Установка
 
-Скачайте готовый установщик из [Releases](../../releases) (`CopyBase_1.0.0_x64-setup.exe`) и запустите — установщик сам поставит приложение и создаст ярлыки.
+Скачайте готовый установщик из [Releases](../../releases) (`CopyBase_1.1.0_x64-setup.exe`) и запустите — установщик сам поставит приложение и создаст ярлыки.
 
 ## Сборка из исходников
 
@@ -66,7 +66,7 @@ npm run build:installer
 Готовый файл появится в:
 
 ```
-src-tauri/target/release/bundle/nsis/CopyBase_1.0.0_x64-setup.exe
+src-tauri/target/release/bundle/nsis/CopyBase_1.1.0_x64-setup.exe
 ```
 
 Запуск в режиме разработки:

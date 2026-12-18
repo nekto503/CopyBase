@@ -194,7 +194,7 @@ function respond(cmd: string, args: Record<string, unknown> | undefined): unknow
     case "import_history":
       return 0;
     case "get_app_version":
-      return "1.0.0";
+      return "1.1.0";
     default:
       return null;
   }

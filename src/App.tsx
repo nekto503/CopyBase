@@ -1,7 +1,7 @@
 // App root: state management, layout, keyboard, events wiring.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Star, Trash2, Plus, FileText, Code2, Link2, Terminal, FilePlus2, Palette } from "lucide-react";
+import { Star, Trash2, Plus, FileText, Code2, Link2, Terminal, FilePlus2 } from "lucide-react";
 
 import { api, listen, type Entry, type Group, type AppSettings } from "./api";
 import { Sidebar, type Page } from "./components/Sidebar";
@@ -11,7 +11,6 @@ import { PreviewPanel } from "./components/PreviewPanel";
 import { FavoritesPage } from "./components/FavoritesPage";
 import { StatsPage } from "./components/StatsPage";
 import { SettingsPage } from "./components/SettingsPage";
-import { AppearancePage } from "./components/AppearancePage";
 import { TitleBar } from "./components/TitleBar";
 import { EntryModal } from "./components/EntryModal";
 import { Toasts, useToasts, ConfirmDialog, EmptyState, ContextMenu, type CtxItem } from "./components/ui";
@@ -593,8 +592,6 @@ export function App() {
         )}
 
         {page === "stats" && <StatsPage stats={stats} />}
-
-        {page === "appearance" && <AppearancePage appearance={appearance} onChange={patchAppearance} />}
 
         {page === "settings" && (
           <SettingsPage

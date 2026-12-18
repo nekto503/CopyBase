@@ -256,7 +256,19 @@ impl Db {
                     params![now, id],
                 )
                 .map_err(|e| e.to_string())?;
-                return self.get_entry(id)?.ok_or_else(|| "not found".to_string());
+                // NOTE: read the row through the ALREADY-locked connection.
+                // Calling self.get_entry() here would re-acquire the same
+                // std::sync::Mutex → deadlock (std Mutex is not reentrant),
+                // freezing the monitor thread and silently dropping every
+                // later copy. This was the "copies no longer save" bug.
+                let row = conn
+                    .query_row(
+                        &format!("SELECT {ENTRY_COLS} FROM entries WHERE id = ?1"),
+                        params![id],
+                        row_to_entry,
+                    )
+                    .map_err(|e| e.to_string())?;
+                return Ok(row);
             }
         }
         conn.execute(
