@@ -2,7 +2,7 @@
 
 import type { Entry } from "./api";
 
-export type Kind = "text" | "link" | "code" | "command" | "email" | "ip" | "image" | "color" | "other";
+export type Kind = "text" | "link" | "code" | "command" | "email" | "ip" | "image" | "file" | "color" | "other";
 
 export interface KindMeta {
   label: string;
@@ -18,6 +18,7 @@ export const KIND_META: Record<string, KindMeta> = {
   email: { label: "Email", chip: "Email", dot: "#d9a35b" },
   ip: { label: "IP-адрес", chip: "IP", dot: "#d9a35b" },
   image: { label: "Изображение", chip: "Изображения", dot: "#5cb98c" },
+  file: { label: "Файлы", chip: "Файлы", dot: "#c9a94e" },
   color: { label: "Цвет", chip: "Цвета", dot: "#e5686a" },
   other: { label: "Другое", chip: "Другое", dot: "#6e7386" },
 };
@@ -43,6 +44,7 @@ export function kindGroup(kind: string): string {
     case "email":
     case "ip":
     case "image":
+    case "file":
     case "color":
     case "text":
       return kind;
@@ -58,6 +60,7 @@ const KIND_GROUP_ORDER: Array<[string, string]> = [
   ["code", "Код"],
   ["command", "Команды"],
   ["image", "Изображения"],
+  ["file", "Файлы"],
   ["email", "Email"],
   ["ip", "IP"],
   ["color", "Цвета"],

@@ -49,6 +49,15 @@ export function PreviewPanel({ entry, onCopy, onStar, onDelete, onEdit, onClose,
                     <div className="empty-hint">Изображение недоступно</div>
                   )}
                 </div>
+              ) : entry.kind === "file" ? (
+                <div className="preview-text">
+                  {(entry.content ?? "")
+                    .split("\n")
+                    .filter((l) => l.trim().length > 0)
+                    .map((p, i) => (
+                      <div key={i} className="preview-file-line">{p.split(/[\\/]/).pop() || p}</div>
+                    ))}
+                </div>
               ) : (
                 <div className={`preview-text ${entry.kind === "code" ? "code" : ""}`}>{entry.content}</div>
               )}

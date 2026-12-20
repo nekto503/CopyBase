@@ -218,7 +218,9 @@ fn start_clipboard_monitor(app: AppHandle) {
                 .try_state::<AppState>()
                 .map(|s| s.db.clone());
             let Some(db) = db else { continue };
-            if let Some(text) = crate::win_clipboard::read_text() {
+            if let Some(files) = crate::win_clipboard::read_files() {
+                handle_files_capture(&app, &db, &files);
+            } else if let Some(text) = crate::win_clipboard::read_text() {
                 if !text.trim().is_empty() {
                     handle_text_capture(&app, &db, &text);
                 }
@@ -227,6 +229,15 @@ fn start_clipboard_monitor(app: AppHandle) {
             }
         }
     });
+}
+
+/// Is the main window currently visible? While hidden in the tray we do not
+/// emit UI events: a Tauri event evaluates JS in the WebView2, which wakes a
+/// suspended webview and brings its memory footprint back.
+fn main_visible(app: &AppHandle) -> bool {
+    app.get_webview_window("main")
+        .and_then(|w| w.is_visible().ok())
+        .unwrap_or(false)
 }
 
 /// Capture text: apply exclusions & sensitive checks, classify, store, notify UI.
@@ -250,11 +261,13 @@ fn handle_text_capture(app: &AppHandle, db: &Db, text: &str) {
             _ => settings.exclude_sensitive,
         };
         if block {
-            let _ = app.emit("clipboard-skipped", NewEntryEvent {
-                id: 0,
-                kind: "text".into(),
-                skipped_reason: Some(reason.to_string()),
-            });
+            if main_visible(app) {
+                let _ = app.emit("clipboard-skipped", NewEntryEvent {
+                    id: 0,
+                    kind: "text".into(),
+                    skipped_reason: Some(reason.to_string()),
+                });
+            }
             return;
         }
     }
@@ -264,7 +277,35 @@ fn handle_text_capture(app: &AppHandle, db: &Db, text: &str) {
     if let Ok(e) = db.add_clip_entry(kind.as_str(), Some(text), None, None, None, text.len() as i64, source.as_deref()) {
         let limit = settings.history_limit;
         let _ = db.enforce_limit(limit);
-        let _ = app.emit("entry-added", serde_json::to_value(&e).unwrap_or_default());
+        if main_visible(app) {
+            let _ = app.emit("entry-added", serde_json::to_value(&e).unwrap_or_default());
+        }
+    }
+}
+
+/// Capture copied files (Explorer Ctrl+C): store the list of paths, kind "file".
+fn handle_files_capture(app: &AppHandle, db: &Db, files: &[String]) {
+    let settings = db.get_settings().unwrap_or_default();
+    if let Some(list) = settings.excluded_apps.as_ref() {
+        if let Some(exe) = crate::win_clipboard::foreground_exe() {
+            if app_is_excluded(&exe, list) {
+                return;
+            }
+        }
+    }
+    let content = files.join("\n");
+    let size: i64 = files
+        .iter()
+        .filter_map(|p| fs::metadata(p).ok())
+        .map(|m| m.len() as i64)
+        .sum();
+    let source = crate::win_clipboard::foreground_exe();
+    if let Ok(e) = db.add_clip_entry("file", Some(&content), None, None, None, size, source.as_deref()) {
+        let limit = settings.history_limit;
+        let _ = db.enforce_limit(limit);
+        if main_visible(app) {
+            let _ = app.emit("entry-added", serde_json::to_value(&e).unwrap_or_default());
+        }
     }
 }
 
@@ -303,11 +344,15 @@ fn handle_image_capture(app: &AppHandle, db: &Db, w: u32, h: u32, rgba: &[u8]) {
             if let Ok(e) = db.add_clip_entry("image", None, Some(&path.to_string_lossy()), Some(w as i64), Some(h as i64), size, source.as_deref()) {
                 let limit = settings.history_limit;
                 let _ = db.enforce_limit(limit);
-                let _ = app.emit("entry-added", serde_json::to_value(&e).unwrap_or_default());
+                if main_visible(app) {
+                    let _ = app.emit("entry-added", serde_json::to_value(&e).unwrap_or_default());
+                }
             }
         }
         Err(err) => {
-            let _ = app.emit("monitor-error", format!("Не удалось сохранить изображение: {err}"));
+            if main_visible(app) {
+                let _ = app.emit("monitor-error", format!("Не удалось сохранить изображение: {err}"));
+            }
         }
     }
 }
@@ -387,42 +432,134 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 }
 
 fn show_main(app: &AppHandle) {
+    #[cfg(windows)]
+    set_webview_suspended(app, false);
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.show();
         let _ = win.unminimize();
         let _ = win.set_focus();
     }
+    // Entries captured while hidden were not announced (to keep WebView2
+    // suspended); refresh the UI now that the window is visible again.
+    let _ = app.emit("entries-changed", ());
 }
 
 // ---------------------------------------------------------------------------
 // Window close → hide (keep monitoring in tray)
 // ---------------------------------------------------------------------------
 
-#[allow(dead_code)]
 fn hide_to_tray(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.hide();
-        #[cfg(windows)]
+    }
+    #[cfg(windows)]
+    {
+        set_webview_suspended(app, true);
         trim_memory();
     }
     let _ = app;
 }
 
+/// Suspend / resume the WebView2 while the window is hidden in the tray.
+/// A suspended WebView2 stops its timers and drops most of its working set;
+/// the process tree stays alive, so clipboard monitoring continues untouched.
+#[cfg(windows)]
+fn set_webview_suspended(app: &AppHandle, suspended: bool) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_3;
+    use windows_core::Interface;
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.with_webview(move |webview| {
+            let controller = webview.controller();
+            if let Ok(core) = controller.cast::<ICoreWebView2_3>() {
+                unsafe {
+                    if suspended {
+                        let handler: Option<
+                            &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2TrySuspendCompletedHandler,
+                        > = None;
+                        let _ = core.TrySuspend(handler);
+                    } else {
+                        let _ = core.Resume();
+                    }
+                }
+            }
+        });
+    }
+}
+
+/// Trim the working set of the whole process tree: this process plus the
+/// WebView2 children. WebView2 spawns several helper processes (browser,
+/// renderer, GPU) which hold most of the memory; trimming only our own
+/// process left them at full size in the background.
 #[cfg(windows)]
 fn trim_memory() {
-    // Ask Windows to release as many unused pages of the working set as it
-    // can (EmptyWorkingSet). The app keeps running in the tray, but its
-    // background footprint drops sharply — WebView2 pages that are not
-    // visible get trimmed to zero working-set pages and are re-faulted on
-    // the next show. Runs off the main thread so the UI never stalls.
     std::thread::spawn(|| unsafe {
+        #[repr(C)]
+        struct ProcessEntry32W {
+            dw_size: u32,
+            cnt_usage: u32,
+            th32_process_id: u32,
+            th32_default_heap_id: usize,
+            th32_module_id: u32,
+            cnt_threads: u32,
+            th32_parent_process_id: u32,
+            pc_pri_class_base: i32,
+            dw_flags: u32,
+            sz_exe_file: [u16; 260],
+        }
         extern "system" {
             fn GetCurrentProcess() -> isize;
+            fn GetCurrentProcessId() -> u32;
             fn SetProcessWorkingSetSize(hProcess: isize, dwMinimumWorkingSetSize: usize, dwMaximumWorkingSetSize: usize) -> i32;
+            fn CreateToolhelp32Snapshot(dwFlags: u32, th32ProcessID: u32) -> isize;
+            fn Process32FirstW(hSnapshot: isize, lppe: *mut ProcessEntry32W) -> i32;
+            fn Process32NextW(hSnapshot: isize, lppe: *mut ProcessEntry32W) -> i32;
+            fn OpenProcess(dwDesiredAccess: u32, bInheritHandle: i32, dwProcessId: u32) -> isize;
+            fn CloseHandle(hObject: isize) -> i32;
         }
-        let proc = GetCurrentProcess();
-        // (-1, -1) = trim the working set to its minimum.
-        std::convert::identity(SetProcessWorkingSetSize(proc, usize::MAX, usize::MAX));
+        const TH32CS_SNAPPROCESS: u32 = 0x0000_0002;
+        const PROCESS_SET_QUOTA: u32 = 0x0100;
+        const PROCESS_QUERY_INFORMATION: u32 = 0x0400;
+
+        let me = GetCurrentProcessId();
+        let mut targets: Vec<u32> = vec![me];
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snap != 0 && snap != -1 {
+            let mut entry: ProcessEntry32W = std::mem::zeroed();
+            entry.dw_size = std::mem::size_of::<ProcessEntry32W>() as u32;
+            let mut children: std::collections::HashMap<u32, Vec<u32>> = std::collections::HashMap::new();
+            if Process32FirstW(snap, &mut entry) != 0 {
+                loop {
+                    children
+                        .entry(entry.th32_parent_process_id)
+                        .or_default()
+                        .push(entry.th32_process_id);
+                    entry.dw_size = std::mem::size_of::<ProcessEntry32W>() as u32;
+                    if Process32NextW(snap, &mut entry) == 0 {
+                        break;
+                    }
+                }
+            }
+            CloseHandle(snap);
+            let mut i = 0;
+            while i < targets.len() {
+                if let Some(kids) = children.get(&targets[i]) {
+                    for &k in kids {
+                        if !targets.contains(&k) {
+                            targets.push(k);
+                        }
+                    }
+                }
+                i += 1;
+            }
+        }
+        SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
+        for pid in targets.into_iter().skip(1) {
+            let h = OpenProcess(PROCESS_SET_QUOTA | PROCESS_QUERY_INFORMATION, 0, pid);
+            if h != 0 {
+                SetProcessWorkingSetSize(h, usize::MAX, usize::MAX);
+                CloseHandle(h);
+            }
+        }
     });
 }
 
@@ -801,6 +938,12 @@ fn is_monitoring_active() -> bool {
     !crate::store::monitor_paused()
 }
 
+/// Hide the window to the tray (keeps monitoring; frees background memory).
+#[tauri::command]
+fn hide_main(app: AppHandle) {
+    hide_to_tray(&app);
+}
+
 #[tauri::command]
 async fn get_storage_info(_db: tauri::State<'_, AppState>) -> Result<serde_json::Value, String> {
     let dir = current_storage_dir();
@@ -861,6 +1004,24 @@ async fn copy_entry(app: AppHandle, db: tauri::State<'_, AppState>, id: i64) -> 
                     Err(_) => false,
                 },
                 None => false,
+            }
+        } else if entry.kind == "file" {
+            let paths: Vec<String> = entry
+                .content
+                .clone()
+                .unwrap_or_default()
+                .lines()
+                .map(|l| l.to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            #[cfg(windows)]
+            {
+                crate::win_clipboard::write_files(&paths)
+            }
+            #[cfg(not(windows))]
+            {
+                let _ = paths;
+                false
             }
         } else {
             let content = entry.content.clone().unwrap_or_default();
@@ -965,11 +1126,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(win) = app.get_webview_window("main") {
-                let _ = win.unminimize();
-                let _ = win.set_focus();
-                let _ = win.show();
-            }
+            show_main(app);
         }))
         .setup(|app| {
             // Storage location resolution order (what makes the D: choice
@@ -1011,11 +1168,16 @@ pub fn run() {
             app.manage(AppState { db });
             let _ = storage;
 
-            // Restore monitoring flag from settings.
+            // Restore monitoring flag from settings and make sure autostart is
+            // actually registered when enabled (on by default: the app must
+            // collect clipboard history in the background like Windows does).
             {
                 let state = app.state::<AppState>();
                 if let Ok(s) = state.db.get_settings() {
                     crate::store::set_monitor_paused(!s.monitoring);
+                    if s.autostart {
+                        let _ = set_autostart(app.handle(), true);
+                    }
                 }
             }
 
@@ -1044,11 +1206,7 @@ pub fn run() {
             // Hide the window at start if launched with /tray (autostart).
             let args: Vec<String> = std::env::args().collect();
             if args.iter().any(|a| a == "/tray" || a == "--tray") {
-                if let Some(win) = app.get_webview_window("main") {
-                    let _ = win.hide();
-                    #[cfg(windows)]
-                    trim_memory();
-                }
+                hide_to_tray(app.handle());
             }
 
             // Close → tray: prevent full exit when user closes the window.
@@ -1064,11 +1222,7 @@ pub fn run() {
                             .unwrap_or(true);
                         if hide {
                             api.prevent_close();
-                            if let Some(w) = handle.get_webview_window("main") {
-                                let _ = w.hide();
-                            }
-                            #[cfg(windows)]
-                            trim_memory();
+                            hide_to_tray(&handle);
                         } else {
                             api.prevent_close();
                             handle.exit(0);
@@ -1107,6 +1261,7 @@ pub fn run() {
             import_history,
             pause_monitoring,
             is_monitoring_active,
+            hide_main,
             get_storage_info,
             get_foreground_app,
             copy_entry,

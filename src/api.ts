@@ -97,6 +97,7 @@ export const api = {
   importHistory: () => invoke('import_history') as Promise<number>,
   pauseMonitoring: (paused: boolean) => invoke('pause_monitoring', { paused }) as Promise<void>,
   isMonitoringActive: () => invoke('is_monitoring_active') as Promise<boolean>,
+  hideMain: () => invoke('hide_main') as Promise<void>,
   getStorageInfo: () =>
     invoke('get_storage_info') as Promise<{ dir: string; db_size: number; total_size: number }>,
   getForegroundApp: () => invoke('get_foreground_app') as Promise<string | null>,

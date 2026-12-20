@@ -4,6 +4,7 @@
 // Native decorations are disabled in tauri.conf.json (decorations: false).
 
 import { useEffect, useState } from "react";
+import { api } from "../api";
 
 async function currentWin() {
   return (await import("@tauri-apps/api/window")).getCurrentWindow();
@@ -92,6 +93,12 @@ export function TitleBar({ version }: { version?: string }) {
       .catch(() => {}); // browser dev: no window, ignore
   };
 
+  // Hide through the Rust command: it hides the window, suspends WebView2 and
+  // trims the working set of the whole process tree (low background memory).
+  const hideToTray = () => {
+    void api.hideMain().catch(() => run((w) => w.hide()));
+  };
+
   return (
     <div className="titlebar">
       <div className="titlebar-title">
@@ -121,11 +128,11 @@ export function TitleBar({ version }: { version?: string }) {
         <button
           className="tb-btn close"
           title="Свернуть в трей"
-          onClick={() => run((w) => w.hide())}
+          onClick={hideToTray}
         >
           <CloseGlyph />
         </button>
-        <div className="tb-close-ext" onClick={() => run((w) => w.hide())} />
+        <div className="tb-close-ext" onClick={hideToTray} />
       </div>
     </div>
   );

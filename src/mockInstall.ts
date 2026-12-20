@@ -18,7 +18,7 @@ const settings: Record<string, string> = {
   history_limit: String(MOCK_SETTINGS.history_limit),
   monitoring: "1",
   start_in_tray: "1",
-  autostart: "0",
+  autostart: "1",
 };
 
 function respond(cmd: string, args: Record<string, unknown> | undefined): unknown {
@@ -194,7 +194,7 @@ function respond(cmd: string, args: Record<string, unknown> | undefined): unknow
     case "import_history":
       return 0;
     case "get_app_version":
-      return "1.1.0";
+      return "1.2.0";
     default:
       return null;
   }

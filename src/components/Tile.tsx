@@ -2,7 +2,7 @@
 // animated by the FLIP technique implemented in TilesGrid.
 
 import { memo, useMemo } from "react";
-import { Copy, Star, Trash2, ArrowUpRight, FileText, Link2, Code2, Terminal, Image, AtSign, Globe, Palette, Box } from "lucide-react";
+import { Copy, Star, Trash2, ArrowUpRight, FileText, Link2, Code2, Terminal, Image, AtSign, Globe, Palette, Box, Folder } from "lucide-react";
 
 import type { Entry } from "../api";
 import { entryImageUrl } from "../api";
@@ -17,6 +17,7 @@ const ICONS: Record<string, typeof FileText> = {
   email: AtSign,
   ip: Globe,
   image: Image,
+  file: Folder,
   color: Palette,
   other: Box,
 };
@@ -68,6 +69,7 @@ function TileInner({ entry, mode, selected, multiMode, isMultiSelected, onToggle
   const Icon = ICONS[entry.kind] ?? FileText;
   const isCode = entry.kind === "code";
   const isImage = entry.kind === "image";
+  const isFile = entry.kind === "file";
   // Use useMemo so a repeated render of the same entry (e.g. after a star
   // toggle) does not re-parse the URL / build the asset URL.
   const imageUrl = useMemo(() => (isImage ? entryImageUrl(entry) : undefined), [isImage, entry]);
@@ -75,6 +77,16 @@ function TileInner({ entry, mode, selected, multiMode, isMultiSelected, onToggle
     if (entry.kind === "link" && entry.content && !entry.title) return hostOf(entry.content);
     return null;
   }, [entry]);
+  const fileLines = useMemo(
+    () => (isFile ? (entry.content ?? "").split("\n").filter((l) => l.trim().length > 0) : []),
+    [isFile, entry.content]
+  );
+  const fileSummary = useMemo(() => {
+    if (!isFile) return null;
+    const first = fileLines[0] ?? "";
+    const name = first.split(/[\\/]/).pop() || first;
+    return fileLines.length > 1 ? `${name}  +${fileLines.length - 1}` : name;
+  }, [isFile, fileLines]);
   const sw = tileStroke();
 
   return (
@@ -129,6 +141,21 @@ function TileInner({ entry, mode, selected, multiMode, isMultiSelected, onToggle
             ) : (
               <div className="tile-text" style={{ color: "var(--text-3)" }}>Изображение</div>
             )
+          ) : isFile ? (
+            <div className="tile-text">
+              {fileLines.length > 0 ? (
+                fileLines.slice(0, 3).map((p, i) => (
+                  <div key={i} className="tile-file-line" title={p}>
+                    {p.split(/[\\/]/).pop() || p}
+                  </div>
+                ))
+              ) : (
+                fileSummary
+              )}
+              {fileLines.length > 3 && (
+                <div className="tile-file-more">+ ещё {fileLines.length - 3}</div>
+              )}
+            </div>
           ) : (
             <div className={`tile-text ${isCode ? "code" : ""}`}>{entry.content ?? ""}</div>
           )}

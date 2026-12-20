@@ -1,6 +1,6 @@
 [package]
 name = "copybase"
-version = "1.1.0"
+version = "1.2.0"
 description = "CopyBase — локальный менеджер истории буфера обмена"
 authors = ["nekto503"]
 edition = "2021"
@@ -28,6 +28,8 @@ rfd = { version = "0.15", default-features = false, features = ["common-controls
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"
+webview2-com = "0.39.1"
+windows-core = "0.62"
 
 [target.'cfg(windows)'.build-dependencies]
 winres = "0.1"

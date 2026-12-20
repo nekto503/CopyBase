@@ -643,6 +643,8 @@ dependencies = [
  "tauri-plugin-shell",
  "tauri-plugin-single-instance",
  "uuid",
+ "webview2-com",
+ "windows-core",
  "winreg 0.55.0",
  "winres",
 ]

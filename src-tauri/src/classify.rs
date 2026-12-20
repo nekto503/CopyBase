@@ -11,6 +11,7 @@ pub enum EntryKind {
     Email,
     Ip,
     Image,
+    File,
     Color,
     Other,
 }
@@ -25,6 +26,7 @@ impl EntryKind {
             EntryKind::Email => "email",
             EntryKind::Ip => "ip",
             EntryKind::Image => "image",
+            EntryKind::File => "file",
             EntryKind::Color => "color",
             EntryKind::Other => "other",
         }
@@ -38,6 +40,7 @@ impl EntryKind {
             "email" => EntryKind::Email,
             "ip" => EntryKind::Ip,
             "image" => EntryKind::Image,
+            "file" => EntryKind::File,
             "color" => EntryKind::Color,
             "other" => EntryKind::Other,
             _ => EntryKind::Text,
@@ -54,6 +57,7 @@ impl EntryKind {
             EntryKind::Email => "Email",
             EntryKind::Ip => "IP-адрес",
             EntryKind::Image => "Изображение",
+            EntryKind::File => "Файлы",
             EntryKind::Color => "Цвет",
             EntryKind::Other => "Другое",
         }

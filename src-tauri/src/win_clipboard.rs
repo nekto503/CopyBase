@@ -452,3 +452,101 @@ pub fn write_image(width: u32, height: u32, rgba: &[u8]) -> bool {
         ok
     }
 }
+
+// ---- files on clipboard (CF_HDROP) ----
+
+const CF_HDROP: u32 = 15;
+
+#[link(name = "shell32")]
+extern "system" {
+    fn DragQueryFileW(hDrop: isize, iFile: u32, lpszFile: *mut u16, cch: u32) -> u32;
+}
+
+/// Read the list of file paths from the clipboard (Explorer "Copy").
+/// Returns None when the clipboard does not hold files.
+pub fn read_files() -> Option<Vec<String>> {
+    unsafe {
+        if IsClipboardFormatAvailable(CF_HDROP) == 0 {
+            return None;
+        }
+        if !open_clipboard_with_retry() {
+            return None;
+        }
+        let handle = GetClipboardData(CF_HDROP);
+        let mut files = Vec::new();
+        if handle != 0 {
+            let count = DragQueryFileW(handle, 0xFFFF_FFFF, std::ptr::null_mut(), 0);
+            for i in 0..count {
+                let len = DragQueryFileW(handle, i, std::ptr::null_mut(), 0);
+                if len == 0 {
+                    continue;
+                }
+                let mut buf = vec![0u16; (len + 1) as usize];
+                let n = DragQueryFileW(handle, i, buf.as_mut_ptr(), len + 1);
+                if n > 0 {
+                    buf.truncate(n as usize);
+                    files.push(String::from_utf16_lossy(&buf));
+                }
+            }
+        }
+        CloseClipboard();
+        if files.is_empty() {
+            None
+        } else {
+            Some(files)
+        }
+    }
+}
+
+#[repr(C)]
+struct DropFiles {
+    p_files: u32,
+    pt_x: i32,
+    pt_y: i32,
+    f_nc: i32,
+    f_wide: i32,
+}
+
+/// Put a list of file paths onto the clipboard as CF_HDROP (Explorer paste).
+pub fn write_files(paths: &[String]) -> bool {
+    if paths.is_empty() {
+        return false;
+    }
+    let mut list: Vec<u16> = Vec::new();
+    for p in paths {
+        list.extend(OsStr::new(p).encode_wide());
+        list.push(0);
+    }
+    list.push(0);
+    let header = std::mem::size_of::<DropFiles>();
+    let total = header + list.len() * 2;
+    unsafe {
+        if !open_clipboard_with_retry() {
+            return false;
+        }
+        EmptyClipboard();
+        let handle = GlobalAlloc(GMEM_MOVEABLE, total);
+        let mut ok = false;
+        if handle != 0 {
+            let ptr = GlobalLock(handle) as *mut u8;
+            if !ptr.is_null() {
+                let df = DropFiles {
+                    p_files: header as u32,
+                    pt_x: 0,
+                    pt_y: 0,
+                    f_nc: 0,
+                    f_wide: 1,
+                };
+                std::ptr::write_unaligned(ptr as *mut DropFiles, df);
+                std::ptr::copy_nonoverlapping(list.as_ptr(), ptr.add(header) as *mut u16, list.len());
+                GlobalUnlock(handle);
+                ok = SetClipboardData(CF_HDROP, handle) != 0;
+            }
+            if !ok {
+                GlobalFree(handle);
+            }
+        }
+        CloseClipboard();
+        ok
+    }
+}

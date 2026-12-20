@@ -27,6 +27,7 @@ const mk = (i: number, kind: string, content: string | null, extra: Partial<Entr
 
 export const MOCK_ENTRIES: Entry[] = [
   mk(1, "text", "Привет, как дела?\nХорошо, спасибо!\nА у тебя как настроение сегодня?", { copy_count: 3 }),
+  mk(15, "file", "C:\\Users\\User\\Documents\\Отчёт за квартал.pdf\nC:\\Users\\User\\Documents\\Договор.pdf\nC:\\Users\\User\\Pictures\\Схема.png", { created_at: now - 90, copy_count: 1 }),
   mk(2, "link", "https://github.com/nekto503"),
   mk(3, "code", "const app = () => {\n    return <div />;\n};", { copy_count: 7 }),
   mk(4, "command", "npm run dev"),
@@ -52,7 +53,7 @@ export const MOCK_GROUPS: Group[] = [
 export const MOCK_SETTINGS: AppSettings = {
   history_limit: 100,
   storage_dir: null,
-  autostart: false,
+  autostart: true,
   start_in_tray: true,
   monitoring: true,
   hotkey_show: "Ctrl+Shift+B",
@@ -79,6 +80,7 @@ export const MOCK_STATS: Stats = {
     ["email", 1],
     ["ip", 1],
     ["color", 1],
+    ["file", 1],
   ],
   top_copied: [
     { ...mk(3, "code", "const app = () => {\n    return <div />;\n};"), copy_count: 7 },

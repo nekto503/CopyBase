@@ -69,8 +69,8 @@ impl Default for Settings {
         Settings {
             history_limit: 100,
             storage_dir: None,
-            autostart: false,
-            start_in_tray: false,
+            autostart: true,
+            start_in_tray: true,
             monitoring: true,
             hotkey_show: Some("Ctrl+Shift+B".into()),
             hotkey_search: Some("Ctrl+K".into()),
